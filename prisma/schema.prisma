@@ -1,0 +1,136 @@
+// Schema Prisma — multi-tenancy por clinicId em banco compartilhado.
+// Regra de ouro: o clinicId NUNCA vem do request; sempre sai do JWT do usuário
+// autenticado e é aplicado em toda query pelos repositories.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Clinic {
+  id           String        @id @default(uuid())
+  name         String
+  createdAt    DateTime      @default(now())
+  users        User[]
+  patients     Patient[]
+  appointments Appointment[]
+  records      MedicalRecord[]
+}
+
+model User {
+  id           String   @id @default(uuid())
+  clinicId     String
+  clinic       Clinic   @relation(fields: [clinicId], references: [id])
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role
+  specialty    String? // só para PROFESSIONAL
+  // Percentual (0–100) que o profissional recebe por atendimento.
+  // Null = 0% (sem repasse configurado).
+  commissionPercent Decimal? @db.Decimal(5, 2)
+  // Desativa o login sem perder o histórico (não deletar usuário com FKs)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  appointments Appointment[]
+  records      MedicalRecord[]
+
+  @@index([clinicId])
+}
+
+enum Role {
+  OWNER
+  RECEPTIONIST
+  PROFESSIONAL
+}
+
+model Patient {
+  id           String    @id @default(uuid())
+  clinicId     String
+  clinic       Clinic    @relation(fields: [clinicId], references: [id])
+  name         String
+  phone        String
+  birthDate    DateTime?
+  createdAt    DateTime  @default(now())
+  appointments Appointment[]
+  records      MedicalRecord[]
+
+  @@index([clinicId])
+}
+
+model Appointment {
+  id             String   @id @default(uuid())
+  clinicId       String
+  clinic         Clinic   @relation(fields: [clinicId], references: [id])
+  professionalId String
+  professional   User     @relation(fields: [professionalId], references: [id])
+  patientId      String
+  patient        Patient  @relation(fields: [patientId], references: [id])
+  datetime       DateTime
+  // Necessário para detectar conflito de horário na agenda
+  durationMinutes Int     @default(60)
+  status         AppointmentStatus @default(SCHEDULED)
+  paymentType    PaymentType
+  value          Decimal  @db.Decimal(10, 2)
+  // Marca quando o lembrete de confirmação via WhatsApp foi enviado
+  // (evita envio duplicado pelo job)
+  reminderSentAt DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  payment        Payment?
+  record         MedicalRecord?
+
+  @@index([clinicId, datetime])
+  @@index([professionalId, datetime])
+}
+
+enum AppointmentStatus {
+  SCHEDULED
+  CONFIRMED
+  COMPLETED
+  NO_SHOW
+  CANCELLED
+}
+
+enum PaymentType {
+  PARTICULAR
+  CONVENIO
+}
+
+model MedicalRecord {
+  id             String      @id @default(uuid())
+  // clinicId direto (denormalizado) para consultas escopadas sem join
+  clinicId       String
+  clinic         Clinic      @relation(fields: [clinicId], references: [id])
+  appointmentId  String      @unique
+  appointment    Appointment @relation(fields: [appointmentId], references: [id])
+  patientId      String
+  patient        Patient     @relation(fields: [patientId], references: [id])
+  professionalId String
+  professional   User        @relation(fields: [professionalId], references: [id])
+  notes          String      @db.Text // texto livre por enquanto
+  createdAt      DateTime    @default(now())
+
+  @@index([clinicId, patientId])
+  @@index([professionalId])
+}
+
+model Payment {
+  id                String      @id @default(uuid())
+  appointmentId     String      @unique
+  appointment       Appointment @relation(fields: [appointmentId], references: [id])
+  amount            Decimal     @db.Decimal(10, 2)
+  professionalShare Decimal     @db.Decimal(10, 2)
+  clinicShare       Decimal     @db.Decimal(10, 2)
+  // Snapshot do percentual aplicado no momento da conclusão — se o owner
+  // mudar a comissão depois, o histórico não é reescrito
+  commissionPercentApplied Decimal? @db.Decimal(5, 2)
+  // Método definido quando o pagamento é registrado (null = pendente)
+  method            String?
+  paidAt            DateTime?
+  createdAt         DateTime    @default(now())
+}
