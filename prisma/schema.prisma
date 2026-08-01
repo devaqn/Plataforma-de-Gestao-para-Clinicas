@@ -35,6 +35,12 @@ model User {
   commissionPercent Decimal? @db.Decimal(5, 2)
   // Desativa o login sem perder o histórico (não deletar usuário com FKs)
   active       Boolean  @default(true)
+  // Incrementada em /auth/logout — o JWT carrega o valor vigente no momento
+  // do login, e authenticate() rejeita token cuja versão não bate mais com
+  // a do banco. É assim que se revoga um token antes da expiração (JWT é
+  // stateless por natureza; isto é o mínimo de estado necessário pra
+  // permitir logout de verdade).
+  tokenVersion Int      @default(0)
   createdAt    DateTime @default(now())
   appointments Appointment[]
   records      MedicalRecord[]

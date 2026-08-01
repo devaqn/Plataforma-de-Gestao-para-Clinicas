@@ -1,4 +1,5 @@
 const { z } = require('zod');
+const { paginationQuerySchema } = require('../../lib/pagination');
 
 const patientBody = z.object({
   name: z.string().min(2, 'Nome muito curto'),
@@ -10,7 +11,7 @@ const patientBody = z.object({
 const createPatientSchema = patientBody;
 const updatePatientSchema = patientBody.partial();
 
-const listPatientsQuerySchema = z.object({
+const listPatientsQuerySchema = paginationQuerySchema.extend({
   // Busca por nome ou telefone (contains, case-insensitive)
   search: z.string().optional(),
 });

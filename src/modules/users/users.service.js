@@ -1,6 +1,7 @@
 const bcrypt = require('bcryptjs');
 const usersRepository = require('./users.repository');
 const AppError = require('../../errors/AppError');
+const { toSkipTake, buildMeta } = require('../../lib/pagination');
 
 /**
  * Remove campos sensíveis antes de devolver um usuário na API.
@@ -13,9 +14,13 @@ function sanitize(user, requester) {
   return canSeeCommission ? { ...safe, commissionPercent } : safe;
 }
 
-async function list(requester, { role } = {}) {
-  const users = await usersRepository.findMany(requester.clinicId, { role });
-  return users.map((u) => sanitize(u, requester));
+async function list(requester, { role, page = 1, pageSize = 20 } = {}) {
+  const { skip, take } = toSkipTake({ page, pageSize });
+  const [users, total] = await Promise.all([
+    usersRepository.findMany(requester.clinicId, { role, skip, take }),
+    usersRepository.count(requester.clinicId, { role }),
+  ]);
+  return { data: users.map((u) => sanitize(u, requester)), pagination: buildMeta({ page, pageSize, total }) };
 }
 
 async function getById(requester, id) {

@@ -2,6 +2,7 @@ const appointmentsService = require('../appointments/appointments.service');
 const reportsService = require('../reports/reports.service');
 const env = require('../../config/env');
 const { dayRangeInZone, zonedDateString } = require('../../lib/timezone');
+const { MAX_PAGE_SIZE } = require('../../lib/pagination');
 
 /**
  * Monta o painel conforme o papel do usuário — a mesma rota, respostas
@@ -15,10 +16,12 @@ const { dayRangeInZone, zonedDateString } = require('../../lib/timezone');
 async function overview(requester) {
   const now = new Date();
   const { start, end } = dayRangeInZone(now, env.defaultTimezone);
-  const dayQuery = { from: start.toISOString(), to: end.toISOString() };
+  // pageSize no máximo: o painel do dia precisa de TODOS os atendimentos de
+  // hoje, não uma página — 100 é folgado pra 3-8 profissionais num único dia.
+  const dayQuery = { from: start.toISOString(), to: end.toISOString(), pageSize: MAX_PAGE_SIZE };
 
   // appointmentsService.list já restringe o PROFESSIONAL à própria agenda
-  const todays = await appointmentsService.list(requester, dayQuery);
+  const { data: todays } = await appointmentsService.list(requester, dayQuery);
 
   const base = {
     role: requester.role,

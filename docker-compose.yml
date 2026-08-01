@@ -1,0 +1,38 @@
+# Para desenvolvimento local (esta máquina não tem Postgres instalado).
+# Sobe banco + API já migrados: docker compose up --build
+#
+# Para rodar só o Postgres (e usar `npm run dev` normalmente fora do
+# container): docker compose up db
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: clinica
+    ports:
+      - "5432:5432"
+    volumes:
+      - clinica_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    env_file: .env
+    environment:
+      # Sobrescreve o DATABASE_URL do .env (que aponta pra localhost, válido
+      # só fora de containers) — de dentro da rede do compose, o banco está
+      # no host "db", não "localhost".
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/clinica?schema=public
+    ports:
+      - "3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  clinica_pg_data:

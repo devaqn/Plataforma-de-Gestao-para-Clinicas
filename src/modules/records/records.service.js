@@ -1,6 +1,7 @@
 const recordsRepository = require('./records.repository');
 const appointmentsRepository = require('../appointments/appointments.repository');
 const AppError = require('../../errors/AppError');
+const { toSkipTake, buildMeta } = require('../../lib/pagination');
 
 /**
  * Controle de acesso ao prontuário — a regra mais sensível do sistema.
@@ -26,11 +27,16 @@ function assertCanAccess(requester, record) {
   }
 }
 
-async function list(requester, { patientId } = {}) {
+async function list(requester, { patientId, page = 1, pageSize = 20 } = {}) {
   assertNotReceptionist(requester);
   // Profissional recebe filtro fixo pelo próprio id; owner vê todos
   const professionalId = requester.role === 'PROFESSIONAL' ? requester.id : undefined;
-  return recordsRepository.findMany(requester.clinicId, { patientId, professionalId });
+  const { skip, take } = toSkipTake({ page, pageSize });
+  const [data, total] = await Promise.all([
+    recordsRepository.findMany(requester.clinicId, { patientId, professionalId, skip, take }),
+    recordsRepository.count(requester.clinicId, { patientId, professionalId }),
+  ]);
+  return { data, pagination: buildMeta({ page, pageSize, total }) };
 }
 
 async function getById(requester, id) {

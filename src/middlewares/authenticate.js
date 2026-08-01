@@ -1,6 +1,6 @@
 const jwt = require('jsonwebtoken');
 const env = require('../config/env');
-const prisma = require('../lib/prisma');
+const usersRepository = require('../modules/users/users.repository');
 const AppError = require('../errors/AppError');
 
 /**
@@ -8,7 +8,10 @@ const AppError = require('../errors/AppError');
  *
  * Busca no banco (e não só no payload do token) para que desativar um
  * usuário (active = false) revogue o acesso imediatamente, mesmo com
- * token ainda válido.
+ * token ainda válido. Mesma lógica para tokenVersion: se o usuário fez
+ * logout (POST /auth/logout incrementa tokenVersion) depois que este token
+ * foi emitido, a versão do payload não bate mais com a do banco — rejeitado
+ * mesmo sem ter expirado.
  *
  * req.user = { id, clinicId, role, name } — o clinicId daqui é a ÚNICA
  * fonte de tenant em toda a aplicação.
@@ -28,13 +31,13 @@ async function authenticate(req, res, next) {
     throw AppError.unauthorized('Token inválido ou expirado');
   }
 
-  const user = await prisma.user.findUnique({
-    where: { id: payload.sub },
-    select: { id: true, clinicId: true, role: true, name: true, active: true },
-  });
+  const user = await usersRepository.findByIdForAuth(payload.sub);
 
   if (!user || !user.active) {
     throw AppError.unauthorized('Usuário inexistente ou desativado');
+  }
+  if (user.tokenVersion !== payload.tokenVersion) {
+    throw AppError.unauthorized('Sessão encerrada — faça login novamente');
   }
 
   req.user = { id: user.id, clinicId: user.clinicId, role: user.role, name: user.name };

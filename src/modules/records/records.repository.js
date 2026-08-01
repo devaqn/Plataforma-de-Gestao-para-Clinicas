@@ -6,18 +6,28 @@ const defaultInclude = {
   appointment: { select: { id: true, datetime: true, status: true } },
 };
 
+function whereFor(clinicId, { patientId, professionalId } = {}) {
+  return {
+    clinicId,
+    ...(patientId && { patientId }),
+    ...(professionalId && { professionalId }),
+  };
+}
+
 // professionalId opcional restringe ao dono do prontuário (profissional
 // só enxerga os próprios). Owner chama sem esse filtro.
-function findMany(clinicId, { patientId, professionalId } = {}) {
+function findMany(clinicId, { patientId, professionalId, skip, take } = {}) {
   return prisma.medicalRecord.findMany({
-    where: {
-      clinicId,
-      ...(patientId && { patientId }),
-      ...(professionalId && { professionalId }),
-    },
+    where: whereFor(clinicId, { patientId, professionalId }),
     include: defaultInclude,
     orderBy: { createdAt: 'desc' },
+    skip,
+    take,
   });
+}
+
+function count(clinicId, { patientId, professionalId } = {}) {
+  return prisma.medicalRecord.count({ where: whereFor(clinicId, { patientId, professionalId }) });
 }
 
 function findById(clinicId, id) {
@@ -42,4 +52,4 @@ function update(clinicId, id, data) {
   return prisma.medicalRecord.updateMany({ where: { id, clinicId }, data });
 }
 
-module.exports = { findMany, findById, findByAppointment, create, update };
+module.exports = { findMany, count, findById, findByAppointment, create, update };

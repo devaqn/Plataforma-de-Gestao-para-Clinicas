@@ -5,6 +5,7 @@ const usersRepository = require('../users/users.repository');
 const patientsRepository = require('../patients/patients.repository');
 const AppError = require('../../errors/AppError');
 const { withAdvisoryLock } = require('../../lib/advisoryLock');
+const { toSkipTake, buildMeta } = require('../../lib/pagination');
 
 // Duração máxima permitida no schema (usada para dimensionar a janela de
 // busca da detecção de conflito)
@@ -38,12 +39,18 @@ function scopeFilters(requester, filters) {
 }
 
 async function list(requester, query = {}) {
+  const { page = 1, pageSize = 20, ...rest } = query;
   const filters = scopeFilters(requester, {
-    ...query,
-    from: query.from ? new Date(query.from) : undefined,
-    to: query.to ? new Date(query.to) : undefined,
+    ...rest,
+    from: rest.from ? new Date(rest.from) : undefined,
+    to: rest.to ? new Date(rest.to) : undefined,
   });
-  return appointmentsRepository.findMany(requester.clinicId, filters);
+  const { skip, take } = toSkipTake({ page, pageSize });
+  const [data, total] = await Promise.all([
+    appointmentsRepository.findMany(requester.clinicId, { ...filters, skip, take }),
+    appointmentsRepository.count(requester.clinicId, filters),
+  ]);
+  return { data, pagination: buildMeta({ page, pageSize, total }) };
 }
 
 async function getById(requester, id) {
@@ -186,21 +193,13 @@ async function setStatus(requester, id, newStatus) {
   const professionalShare = value.mul(percent).div(100).toDecimalPlaces(2);
   const clinicShare = value.minus(professionalShare);
 
-  await prisma.$transaction([
-    prisma.appointment.update({
-      where: { id },
-      data: { status: 'COMPLETED' },
-    }),
-    prisma.payment.create({
-      data: {
-        appointmentId: id,
-        amount: value,
-        professionalShare,
-        clinicShare,
-        commissionPercentApplied: percent,
-      },
-    }),
-  ]);
+  await appointmentsRepository.completeWithPayment(id, {
+    appointmentId: id,
+    amount: value,
+    professionalShare,
+    clinicShare,
+    commissionPercentApplied: percent,
+  });
 
   return appointmentsRepository.findById(requester.clinicId, id);
 }
@@ -211,13 +210,15 @@ async function setStatus(requester, id, newStatus) {
  * roda no mesmo processo e chama direto o service.
  */
 async function confirmFromWhatsApp(appointmentId) {
-  const appointment = await prisma.appointment.findUnique({ where: { id: appointmentId } });
-  if (!appointment || appointment.status !== 'SCHEDULED') return null;
-
-  return prisma.appointment.update({
-    where: { id: appointmentId },
-    data: { status: 'CONFIRMED' },
-  });
+  // updateMany com o status na condição faz a checagem "ainda está
+  // SCHEDULED?" e a escrita no mesmo comando — sem essa atomicidade, duas
+  // respostas "sim" em sequência rápida poderiam ambas passar por um
+  // find-then-update separado antes de qualquer uma gravar.
+  return appointmentsRepository.confirmIfScheduled(appointmentId);
 }
 
-module.exports = { list, getById, create, update, setStatus, confirmFromWhatsApp };
+module.exports = {
+  list, getById, create, update, setStatus, confirmFromWhatsApp,
+  // Exportado para teste unitário direto da matemática de sobreposição
+  assertNoConflict,
+};

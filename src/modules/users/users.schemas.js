@@ -1,4 +1,5 @@
 const { z } = require('zod');
+const { paginationQuerySchema } = require('../../lib/pagination');
 
 const createUserSchema = z.object({
   name: z.string().min(2),
@@ -17,7 +18,7 @@ const updateUserSchema = z.object({
   active: z.boolean().optional(),
 });
 
-const listUsersQuerySchema = z.object({
+const listUsersQuerySchema = paginationQuerySchema.extend({
   role: z.enum(['OWNER', 'RECEPTIONIST', 'PROFESSIONAL']).optional(),
 });
 

@@ -4,6 +4,7 @@ const prisma = require('./lib/prisma');
 const whatsapp = require('./integrations/whatsapp');
 const notificationsService = require('./modules/notifications/notifications.service');
 const { scheduleReminders } = require('./jobs/reminders.job');
+const logger = require('./lib/logger');
 
 async function bootstrap() {
   // 1) Sobe a integração de WhatsApp (stub por padrão) e registra o handler
@@ -13,7 +14,7 @@ async function bootstrap() {
     notificationsService.registerInboundHandler();
   } catch (err) {
     // Falha no WhatsApp não derruba a API — o resto do sistema funciona sem ele
-    console.error('[whatsapp] não iniciou:', err.message);
+    logger.error('whatsapp não iniciou', { error: err.message });
   }
 
   // 2) Agenda o job de lembretes de confirmação (24h antes)
@@ -21,12 +22,12 @@ async function bootstrap() {
 
   // 3) Sobe o servidor HTTP
   const server = app.listen(env.port, () => {
-    console.log(`API ouvindo em http://localhost:${env.port} (${env.nodeEnv})`);
+    logger.info('API ouvindo', { port: env.port, env: env.nodeEnv });
   });
 
   // Encerramento gracioso: fecha HTTP e desconecta do banco
   const shutdown = async (signal) => {
-    console.log(`\n${signal} recebido, encerrando...`);
+    logger.info('encerrando', { signal });
     server.close(async () => {
       await prisma.$disconnect();
       process.exit(0);
@@ -37,6 +38,6 @@ async function bootstrap() {
 }
 
 bootstrap().catch((err) => {
-  console.error('Falha no bootstrap:', err);
+  logger.error('Falha no bootstrap', { error: err.message, stack: err.stack });
   process.exit(1);
 });

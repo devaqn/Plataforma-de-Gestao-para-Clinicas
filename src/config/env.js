@@ -1,5 +1,9 @@
 require('dotenv').config();
 
+// Usa console.warn diretamente (não src/lib/logger.js) de propósito: o
+// logger lê NODE_ENV do próprio process.env pra evitar depender deste
+// módulo — se este arquivo importasse o logger, teríamos um ciclo
+// (env -> logger -> env). Só estes dois avisos de validação ficam assim.
 const env = {
   port: Number(process.env.PORT) || 3000,
   jwtSecret: process.env.JWT_SECRET,

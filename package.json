@@ -11,8 +11,8 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:deploy": "prisma migrate deploy",
     "seed": "node prisma/seed.js",
-    "test": "node --test test/unit",
-    "test:integration": "node --test test/integration"
+    "test": "node --test \"test/unit/**/*.test.js\"",
+    "test:integration": "node --test \"test/integration/**/*.test.js\""
   },
   "prisma": {
     "seed": "node prisma/seed.js"

@@ -6,23 +6,33 @@ const defaultInclude = {
   payment: true,
 };
 
-function findMany(clinicId, { from, to, professionalId, patientId, status } = {}) {
+function whereFor(clinicId, { from, to, professionalId, patientId, status } = {}) {
+  return {
+    clinicId,
+    ...(professionalId && { professionalId }),
+    ...(patientId && { patientId }),
+    ...(status && { status }),
+    ...((from || to) && {
+      datetime: {
+        ...(from && { gte: from }),
+        ...(to && { lte: to }),
+      },
+    }),
+  };
+}
+
+function findMany(clinicId, { from, to, professionalId, patientId, status, skip, take } = {}) {
   return prisma.appointment.findMany({
-    where: {
-      clinicId,
-      ...(professionalId && { professionalId }),
-      ...(patientId && { patientId }),
-      ...(status && { status }),
-      ...((from || to) && {
-        datetime: {
-          ...(from && { gte: from }),
-          ...(to && { lte: to }),
-        },
-      }),
-    },
+    where: whereFor(clinicId, { from, to, professionalId, patientId, status }),
     include: defaultInclude,
     orderBy: { datetime: 'asc' },
+    skip,
+    take,
   });
+}
+
+function count(clinicId, { from, to, professionalId, patientId, status } = {}) {
+  return prisma.appointment.count({ where: whereFor(clinicId, { from, to, professionalId, patientId, status }) });
 }
 
 function findById(clinicId, id) {
@@ -65,4 +75,41 @@ function update(clinicId, id, data, client = prisma) {
   return client.appointment.updateMany({ where: { id, clinicId }, data });
 }
 
-module.exports = { findMany, findById, findActiveInWindow, create, update, defaultInclude };
+/**
+ * Marca a consulta como COMPLETED e cria o Payment correspondente numa
+ * única transação — efeito colateral atômico de "atendimento concluído"
+ * (ver appointments.service.js:setStatus). Fica no repository, como todo
+ * acesso direto ao Prisma, para manter a camada de service livre de client
+ * de banco (e testável mockando só esta função).
+ */
+function completeWithPayment(id, paymentData) {
+  return prisma.$transaction([
+    prisma.appointment.update({ where: { id }, data: { status: 'COMPLETED' } }),
+    prisma.payment.create({ data: paymentData }),
+  ]);
+}
+
+// As três funções abaixo são usadas só pelo fluxo de resposta do WhatsApp
+// (notifications.service.js / confirmFromWhatsApp), onde a consulta já foi
+// localizada por id — sem clinicId de propósito, pelo mesmo motivo de
+// findByPhoneSuffix em patients.repository.js.
+
+function findNextScheduled(patientId) {
+  return prisma.appointment.findFirst({
+    where: { patientId, status: 'SCHEDULED', datetime: { gte: new Date() } },
+    orderBy: { datetime: 'asc' },
+  });
+}
+
+function confirmIfScheduled(id) {
+  return prisma.appointment.updateMany({ where: { id, status: 'SCHEDULED' }, data: { status: 'CONFIRMED' } });
+}
+
+function cancel(id) {
+  return prisma.appointment.update({ where: { id }, data: { status: 'CANCELLED' } });
+}
+
+module.exports = {
+  findMany, count, findById, findActiveInWindow, create, update, completeWithPayment, defaultInclude,
+  findNextScheduled, confirmIfScheduled, cancel,
+};

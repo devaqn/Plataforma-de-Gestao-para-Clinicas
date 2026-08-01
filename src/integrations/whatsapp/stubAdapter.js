@@ -1,19 +1,20 @@
 /**
  * Implementação stub do adapter de WhatsApp.
  *
- * Não conecta em lugar nenhum — só registra no console o que seria enviado.
+ * Não conecta em lugar nenhum — só registra no log o que seria enviado.
  * Serve para desenvolver e testar o fluxo de lembrete/confirmação sem
  * subir uma sessão de WhatsApp. Mantém a mesma interface do adapter real.
  */
+const logger = require('../../lib/logger');
 
 let messageHandler = null;
 
 async function start() {
-  console.log('[whatsapp:stub] adapter iniciado (nenhuma conexão real)');
+  logger.info('whatsapp:stub adapter iniciado (nenhuma conexão real)');
 }
 
 async function sendMessage(phone, text) {
-  console.log(`[whatsapp:stub] -> ${phone}:\n${text}\n`);
+  logger.info('whatsapp:stub envio simulado', { phone, text });
   return { ok: true, stub: true };
 }
 

@@ -1,6 +1,7 @@
 const cron = require('node-cron');
 const env = require('../config/env');
 const notificationsService = require('../modules/notifications/notifications.service');
+const logger = require('../lib/logger');
 
 /**
  * Agenda o disparo periódico dos lembretes de confirmação. Roda a cada
@@ -9,7 +10,7 @@ const notificationsService = require('../modules/notifications/notifications.ser
  */
 function scheduleReminders() {
   if (!env.remindersEnabled) {
-    console.log('[reminders] desabilitado (REMINDERS_ENABLED=false)');
+    logger.info('reminders desabilitado (REMINDERS_ENABLED=false)');
     return null;
   }
 
@@ -17,11 +18,11 @@ function scheduleReminders() {
     try {
       await notificationsService.sendDueReminders();
     } catch (err) {
-      console.error('[reminders] erro na rodada do job:', err.message);
+      logger.error('erro na rodada do job de reminders', { error: err.message });
     }
   });
 
-  console.log(`[reminders] job agendado (${env.reminderCron})`);
+  logger.info('reminders job agendado', { cron: env.reminderCron });
   return task;
 }
 

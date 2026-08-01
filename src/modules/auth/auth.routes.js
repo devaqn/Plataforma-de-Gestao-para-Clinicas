@@ -10,5 +10,7 @@ const router = Router();
 router.post('/register-clinic', validate(registerClinicSchema), controller.registerClinic);
 router.post('/login', validate(loginSchema), controller.login);
 router.get('/me', authenticate, controller.me);
+// Invalida todos os tokens ativos do usuário (todos os dispositivos — ver auth.service.js:logout)
+router.post('/logout', authenticate, controller.logout);
 
 module.exports = router;

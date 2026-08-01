@@ -17,6 +17,7 @@ function assertStatusCode(expected) {
 test('appointments.service.list — profissional só enxerga a própria agenda', async (t) => {
   await t.test('profissional: filtro professionalId forçado pro próprio id, mesmo tentando outro', async (t) => {
     const findMany = t.mock.method(appointmentsRepository, 'findMany', async () => []);
+    t.mock.method(appointmentsRepository, 'count', async () => 0);
     await appointmentsService.list(professional, { professionalId: otherProfessional.id });
     const [, filters] = findMany.mock.calls[0].arguments;
     assert.equal(filters.professionalId, professional.id);
@@ -24,6 +25,7 @@ test('appointments.service.list — profissional só enxerga a própria agenda',
 
   await t.test('recepção: filtro passa como veio (sem restrição)', async (t) => {
     const findMany = t.mock.method(appointmentsRepository, 'findMany', async () => []);
+    t.mock.method(appointmentsRepository, 'count', async () => 0);
     await appointmentsService.list(receptionist, { professionalId: otherProfessional.id });
     const [, filters] = findMany.mock.calls[0].arguments;
     assert.equal(filters.professionalId, otherProfessional.id);
@@ -31,6 +33,7 @@ test('appointments.service.list — profissional só enxerga a própria agenda',
 
   await t.test('owner: sem filtro nenhum também é permitido (vê tudo)', async (t) => {
     const findMany = t.mock.method(appointmentsRepository, 'findMany', async () => []);
+    t.mock.method(appointmentsRepository, 'count', async () => 0);
     await appointmentsService.list(owner, {});
     const [, filters] = findMany.mock.calls[0].arguments;
     assert.equal(filters.professionalId, undefined);

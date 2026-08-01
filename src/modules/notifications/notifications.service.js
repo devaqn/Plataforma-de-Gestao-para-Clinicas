@@ -1,7 +1,10 @@
 const prisma = require('../../lib/prisma');
 const whatsapp = require('../../integrations/whatsapp');
 const appointmentsService = require('../appointments/appointments.service');
+const appointmentsRepository = require('../appointments/appointments.repository');
+const patientsRepository = require('../patients/patients.repository');
 const env = require('../../config/env');
+const logger = require('../../lib/logger');
 
 // Janela do lembrete: consultas que começam entre 23h e 24h a partir de agora.
 // O job roda de tempos em tempos e pega cada consulta uma vez (reminderSentAt).
@@ -60,12 +63,12 @@ async function sendDueReminders(now = new Date()) {
       sent += 1;
     } catch (err) {
       // Não interrompe o lote — loga e segue para os demais
-      console.error(`[reminders] falha ao enviar para consulta ${appointment.id}:`, err.message);
+      logger.error('falha ao enviar lembrete', { appointmentId: appointment.id, error: err.message });
     }
   }
 
   if (dueAppointments.length) {
-    console.log(`[reminders] ${sent}/${dueAppointments.length} lembretes enviados`);
+    logger.info('lembretes enviados', { sent, total: dueAppointments.length });
   }
   return { candidates: dueAppointments.length, sent };
 }
@@ -84,26 +87,17 @@ async function handleIncomingReply({ phone, text }) {
 
   const digits = String(phone).replace(/\D/g, '');
   // Match por final do telefone tolera diferenças de DDI/formatação
-  const patient = await prisma.patient.findFirst({
-    where: { phone: { endsWith: digits.slice(-8) } },
-    select: { id: true },
-  });
+  const patient = await patientsRepository.findByPhoneSuffix(digits.slice(-8));
   if (!patient) return;
 
-  const appointment = await prisma.appointment.findFirst({
-    where: { patientId: patient.id, status: 'SCHEDULED', datetime: { gte: new Date() } },
-    orderBy: { datetime: 'asc' },
-  });
+  const appointment = await appointmentsRepository.findNextScheduled(patient.id);
   if (!appointment) return;
 
   if (intent === 'CONFIRM') {
     await appointmentsService.confirmFromWhatsApp(appointment.id);
     await whatsapp.sendMessage(phone, 'Consulta confirmada! Até lá. 🙌');
   } else {
-    await prisma.appointment.update({
-      where: { id: appointment.id },
-      data: { status: 'CANCELLED' },
-    });
+    await appointmentsRepository.cancel(appointment.id);
     await whatsapp.sendMessage(phone, 'Consulta cancelada. Se precisar, é só remarcar. 👍');
   }
 }

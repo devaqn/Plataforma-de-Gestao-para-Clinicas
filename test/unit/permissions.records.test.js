@@ -28,15 +28,21 @@ test('records.service.list — recepção nunca acessa prontuário', async (t) =
 test('records.service.list — profissional só vê os próprios; owner vê todos', async (t) => {
   await t.test('profissional: filtro forçado pro próprio id', async (t) => {
     const findMany = t.mock.method(recordsRepository, 'findMany', async () => []);
+    t.mock.method(recordsRepository, 'count', async () => 0);
     await recordsService.list(professional, {});
     assert.equal(findMany.mock.callCount(), 1);
-    assert.deepEqual(findMany.mock.calls[0].arguments[1], { patientId: undefined, professionalId: professional.id });
+    assert.deepEqual(findMany.mock.calls[0].arguments[1], {
+      patientId: undefined, professionalId: professional.id, skip: 0, take: 20,
+    });
   });
 
   await t.test('owner: sem filtro de professionalId', async (t) => {
     const findMany = t.mock.method(recordsRepository, 'findMany', async () => []);
+    t.mock.method(recordsRepository, 'count', async () => 0);
     await recordsService.list(owner, {});
-    assert.deepEqual(findMany.mock.calls[0].arguments[1], { patientId: undefined, professionalId: undefined });
+    assert.deepEqual(findMany.mock.calls[0].arguments[1], {
+      patientId: undefined, professionalId: undefined, skip: 0, take: 20,
+    });
   });
 });
 

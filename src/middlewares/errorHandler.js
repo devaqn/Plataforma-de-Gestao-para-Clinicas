@@ -2,6 +2,7 @@ const { ZodError } = require('zod');
 const { Prisma } = require('@prisma/client');
 const AppError = require('../errors/AppError');
 const env = require('../config/env');
+const logger = require('../lib/logger');
 
 function notFound(req, res) {
   res.status(404).json({ error: 'Rota não encontrada' });
@@ -36,7 +37,9 @@ function errorHandler(err, req, res, next) {
     }
   }
 
-  console.error(err);
+  logger.error('erro não tratado', {
+    error: err.message, stack: err.stack, method: req.method, path: req.originalUrl,
+  });
   res.status(500).json({
     error: 'Erro interno',
     ...(env.nodeEnv !== 'production' && { detail: err.message }),

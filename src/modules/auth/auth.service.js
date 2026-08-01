@@ -1,15 +1,18 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const prisma = require('../../lib/prisma');
+const usersRepository = require('../users/users.repository');
 const env = require('../../config/env');
 const AppError = require('../../errors/AppError');
 
 function signToken(user) {
   // O token carrega o mínimo: quem é (sub), de qual clínica e qual role.
   // Dados sensíveis ou mutáveis (comissão, active) ficam fora — são lidos
-  // do banco a cada request pelo authenticate.
+  // do banco a cada request pelo authenticate. tokenVersion é o que permite
+  // logout de verdade num JWT stateless: authenticate() rejeita um token
+  // cuja versão não bate mais com a do banco (ver logout() abaixo).
   return jwt.sign(
-    { sub: user.id, clinicId: user.clinicId, role: user.role },
+    { sub: user.id, clinicId: user.clinicId, role: user.role, tokenVersion: user.tokenVersion },
     env.jwtSecret,
     { expiresIn: env.jwtExpiresIn }
   );
@@ -58,6 +61,18 @@ async function login({ email, password }) {
   return { token: signToken(user), user: publicUser(user) };
 }
 
+/**
+ * "Logout": incrementa tokenVersion, o que invalida TODOS os tokens já
+ * emitidos pra esse usuário (não só o desta sessão — JWT é stateless, não
+ * dá pra revogar um token específico sem guardar uma denylist; a troca é
+ * granularidade por "todos os dispositivos" em vez de "este dispositivo").
+ */
+async function logout(requester) {
+  await usersRepository.update(requester.clinicId, requester.id, {
+    tokenVersion: { increment: 1 },
+  });
+}
+
 async function me(userId) {
   const user = await prisma.user.findUnique({
     where: { id: userId },
@@ -78,4 +93,8 @@ function publicUser(user) {
   };
 }
 
-module.exports = { registerClinic, login, me };
+module.exports = {
+  registerClinic, login, logout, me,
+  // Exportado para teste unitário direto do payload do JWT
+  signToken,
+};

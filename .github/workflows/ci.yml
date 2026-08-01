@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    # Postgres efêmero só pra este job — vive e morre com o workflow.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: clinica_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/clinica_test?schema=public
+      JWT_SECRET: ci-test-secret-nao-usar-em-producao
+      NODE_ENV: test
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      - run: npx prisma generate
+
+      - run: npx prisma validate
+
+      # db push (não migrate deploy): não há migração versionada commitada
+      # ainda neste repo — foi escrito sem Postgres disponível pra gerar a
+      # primeira. Pra um banco de CI descartável isso é suficiente; deploy
+      # de verdade deve usar `prisma migrate deploy` (é o que
+      # docker-entrypoint.sh já faz) contra um histórico de migração real.
+      - run: npx prisma db push --skip-generate
+
+      - name: Testes unitários
+        run: npm test
+
+      - name: Testes de integração (Postgres real do job)
+        run: npm run test:integration
+
+      - name: Auditoria de dependências
+        run: npm audit --audit-level=moderate

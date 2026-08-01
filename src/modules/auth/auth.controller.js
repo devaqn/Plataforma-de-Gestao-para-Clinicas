@@ -10,9 +10,14 @@ async function login(req, res) {
   res.json(result);
 }
 
+async function logout(req, res) {
+  await authService.logout(req.user);
+  res.status(204).end();
+}
+
 async function me(req, res) {
   const result = await authService.me(req.user.id);
   res.json(result);
 }
 
-module.exports = { registerClinic, login, me };
+module.exports = { registerClinic, login, logout, me };

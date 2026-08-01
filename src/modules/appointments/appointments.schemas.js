@@ -1,4 +1,5 @@
 const { z } = require('zod');
+const { paginationQuerySchema } = require('../../lib/pagination');
 
 // ISO 8601 com offset (ex: "2026-07-22T14:00:00-03:00" ou em UTC com "Z")
 const isoDatetime = z.string().datetime({ offset: true, message: 'Use data ISO 8601 com offset' });
@@ -27,7 +28,7 @@ const updateStatusSchema = z.object({
   status: z.enum(['CONFIRMED', 'COMPLETED', 'NO_SHOW', 'CANCELLED']),
 });
 
-const listAppointmentsQuerySchema = z.object({
+const listAppointmentsQuerySchema = paginationQuerySchema.extend({
   from: isoDatetime.optional(),
   to: isoDatetime.optional(),
   professionalId: z.string().uuid().optional(),
