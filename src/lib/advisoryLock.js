@@ -22,7 +22,9 @@ async function withAdvisoryLock(tx, key) {
   const hash = crypto.createHash('sha1').update(String(key)).digest();
   const key1 = hash.readInt32BE(0);
   const key2 = hash.readInt32BE(4);
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(${key1}, ${key2})`;
+  // O Prisma envia números do JS como bigint, e não existe a variante com dois
+  // bigint: sem o cast o Postgres responde "function does not exist" (42883).
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(${key1}::int4, ${key2}::int4)`;
 }
 
 module.exports = { withAdvisoryLock };

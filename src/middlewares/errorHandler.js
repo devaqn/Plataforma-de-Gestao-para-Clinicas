@@ -20,7 +20,7 @@ function errorHandler(err, req, res, next) {
   if (err instanceof ZodError) {
     return res.status(400).json({
       error: 'Dados inválidos',
-      details: err.errors.map((e) => ({ field: e.path.join('.'), message: e.message })),
+      details: err.issues.map((e) => ({ field: e.path.join('.'), message: e.message })),
     });
   }
 

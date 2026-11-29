@@ -35,7 +35,8 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          # O node --test só entende padrões como test/unit/**/*.test.js a partir do Node 21.
+          node-version: 22
           cache: npm
 
       - run: npm ci
